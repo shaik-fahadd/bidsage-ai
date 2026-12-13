@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BidSage AI – Insights</title>
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<div class="page">
+  <div class="phead">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5c0-8.3 6.2-14.5 15-15 0 8.8-6.7 15-15 15z"/><path d="M4.5 19.5 14 10"/><path d="M9 15h4M11.5 12.5v-3"/></svg></span>
+    <div><h1>Insights</h1><div style="color:var(--muted);font-size:14px">What people ask BidSage AI, and how well it answers. Updates every 10 seconds.</div></div>
+    <span class="grow"></span><a class="btn" href="/">Back to chat</a>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid">
+    <div class="card"><h3>Questions by topic</h3><div class="bars" id="domains"></div></div>
+    <div class="card"><h3>Most asked intents</h3><div class="bars" id="intents"></div></div>
+  </div>
+  <div class="grid" style="margin-top:16px">
+    <div class="card"><h3>Activity by hour (IST)</h3><div class="hours" id="hours"></div><div class="hlab"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div></div>
+    <div class="card"><h3>Questions I couldn't answer</h3><p style="font-size:13px;color:var(--muted);margin:-6px 0 10px">Add these to the knowledge base to make me smarter.</p><table class="t"><tbody id="unans"></tbody></table></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h3>Recent conversations</h3>
+    <table class="t"><thead><tr><th>Time</th><th>Question</th><th>Intent</th><th>Confidence</th><th>Engine</th><th>ms</th></tr></thead><tbody id="recent"></tbody></table>
+  </div>
+  <div class="card" style="margin-top:16px"><h3>Knowledge base</h3><p style="font-size:13px;color:var(--muted);margin:-6px 0 12px">Every topic BidSage AI knows. Click one to ask it in the chat.</p><div class="kbgrid" id="kbg"></div></div>
+<p class="credit">BidSage AI, built by <b>Team Fahad</b>: Shaik Fahad (Team Lead), Shaik Adnan, Shivsharan Reddy and Vinayak Reddy · Dept. of CSE, GNDEC Bidar</p>
+</div>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const COL = { gndec: "var(--saffron)", bidsure: "var(--teal)", ai: "var(--violet)", smalltalk: "var(--slate)", tool: "var(--ok)", none: "var(--bad)" };
+const NAME = { gndec: "GNDEC & VTU", bidsure: "BidSure & tenders", ai: "AI concepts", smalltalk: "Small talk", tool: "Tools", none: "Not answered" };
+function bars(el, rows) {
+  const max = Math.max(1, ...rows.map(r => r.n));
+  el.innerHTML = rows.length ? rows.map(r => `<div class="bar"><div class="t"><span>${esc(r.label)}</span></div><div class="tr"><i style="width:${r.n / max * 100}%;background:${r.c || "var(--ink-2)"}"></i></div><span class="v">${r.n}</span></div>`).join("") : `<div class="empty">No questions yet. Ask something in the chat.</div>`;
+}
+async function load() {
+  const s = await fetch("/api/stats").then(r => r.json());
+  document.getElementById("kpis").innerHTML = [["Questions", s.total], ["Conversations", s.sessions], ["Answered", s.answered_pct + "%"], ["Avg. confidence", Math.round(s.avg_conf * 100) + "%"], ["Avg. reply time", s.avg_ms + " ms"], ["Helpful votes", `${s.up} / ${s.up + s.down}`]]
+    .map(([l, v]) => `<div class="kpi"><span>${l}</span><b>${v}</b></div>`).join("");
+  bars(document.getElementById("domains"), s.domains.map(d => ({ label: NAME[d.domain] || d.domain, n: d.n, c: COL[d.domain] })));
+  bars(document.getElementById("intents"), s.intents.map(d => ({ label: d.title || d.intent, n: d.n })));
+  const mh = Math.max(1, ...s.hours);
+  document.getElementById("hours").innerHTML = s.hours.map((n, h) => `<div style="height:${n / mh * 100}%" data-t="${String(h).padStart(2, "0")}:00 · ${n}"></div>`).join("");
+  document.getElementById("unans").innerHTML = s.unanswered.length ? s.unanswered.map(u => `<tr><td>${esc(u.message)}</td><td style="color:var(--muted);white-space:nowrap">${esc(u.ts)}</td></tr>`).join("") : `<tr><td class="empty">Nothing yet. Every question so far was answered.</td></tr>`;
+  document.getElementById("recent").innerHTML = s.recent.map(r => `<tr><td style="white-space:nowrap;color:var(--muted)">${esc(r.ts)}</td><td>${esc(r.message)}</td><td><span class="tag ${r.domain || "none"}">${esc(r.intent)}</span></td><td>${Math.round(r.confidence * 100)}%</td><td>${esc(r.engine)}</td><td>${r.ms}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">No conversations yet.</td></tr>`;
+}
+fetch("/api/kb").then(r => r.json()).then(kb => {
+  document.getElementById("kbg").innerHTML = kb.map(k => `<div class="kbitem" data-q="${esc(k.questions[0])}"><span class="tag ${k.domain}">${NAME[k.domain]}</span><b style="margin-top:6px">${esc(k.title)}</b><span style="color:var(--muted)">“${esc(k.questions[0])}”</span></div>`).join("");
+  document.querySelectorAll(".kbitem").forEach(e => e.onclick = () => { try { sessionStorage.setItem("bidsage-ask", e.dataset.q); } catch {} location.href = "/"; });
+});
+load(); setInterval(load, 10000);
+</script>
+</body>
+</html>
